@@ -1,16 +1,22 @@
-"""Streamlit interface for the autonomous colour lab.
+"""Streamlit interface using the new Arduino hardware-backed session.
 
-Run from this directory with:
+Run from the alab_pro_git directory with:
 
     uv run --with streamlit --with numpy --with matplotlib streamlit run app.py
-
-Connect, initialise the hardware, measure a target, then use either the model's
-suggested recipe or your own.  Pumping and measuring are separate by design:
-place/change the cuvette between DONE and Measure.
 
 Check "Simulate hardware" to try the complete workflow without an Arduino.
 """
 
+import base64
+import sys
+from pathlib import Path
+
+APP_DIR = Path(__file__).resolve().parent
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+import numpy as np
+import pandas as pd
 import matplotlib.pyplot as plt
 import streamlit as st
 
@@ -21,6 +27,36 @@ st.set_page_config(page_title="Colour Lab", layout="wide")
 ACTION_ERRORS = (RuntimeError, TimeoutError, OSError, ValueError)
 
 
+def _rgb_channels(rgb):
+    return tuple(
+        max(0, min(255, round(float(channel)))) for channel in rgb[:3]
+    )
+
+
+def rgb_swatch(rgb):
+    """Small HTML colour square for target and measurement readouts."""
+    red, green, blue = _rgb_channels(rgb)
+    return (
+        '<span style="display:inline-block;width:24px;height:24px;'
+        'border:1px solid #777;border-radius:4px;vertical-align:middle;'
+        f'margin-right:8px;background:rgb({red},{green},{blue})"></span>'
+    )
+
+
+def rgb_swatch_uri(rgb):
+    """Small RGB square encoded for Streamlit's dataframe image column."""
+    red, green, blue = _rgb_channels(rgb)
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">'
+        f'<rect x="1" y="1" width="22" height="22" rx="4" '
+        f'fill="rgb({red},{green},{blue})" stroke="#777"/>'
+        '</svg>'
+    )
+    return "data:image/svg+xml;base64," + base64.b64encode(
+        svg.encode("ascii")
+    ).decode("ascii")
+
+
 def recipe_text(recipe):
     return (
         f"red **{recipe[0]} ms**, blue **{recipe[1]} ms**, "
@@ -28,50 +64,76 @@ def recipe_text(recipe):
     )
 
 
+def _triangle_coordinates(recipe_ms, total_ms):
+    """Map red/blue/green pump times to an equilateral triangle."""
+    red_fraction = float(recipe_ms[0]) / total_ms
+    green_fraction = float(recipe_ms[2]) / total_ms
+    return (
+        green_fraction + 0.5 * red_fraction,
+        (np.sqrt(3) / 2) * red_fraction,
+    )
+
+
 def model_figure(lab, view):
-    """Prediction, uncertainty and acquisition on the same pump-time grid."""
-    step = lab.step_ms
-    extent = (-step / 2, lab.total_ms + step / 2,
-              -step / 2, lab.total_ms + step / 2)
+    """Prediction and uncertainty on the red/blue/green recipe triangle."""
+    total = lab.total_ms
+    triangle_height = np.sqrt(3) / 2
     panels = (
         ("Predicted score (higher is better)", view["prediction"], "viridis"),
         ("Model uncertainty", view["uncertainty"], "magma"),
-        (f"Acquisition: score + {lab.exploration_weight:g} × uncertainty",
-         view["acquisition"], "plasma"),
     )
-    history = lab.history()
-    measured_red_ms = [entry["red_index"] * step for entry in history]
-    measured_blue_ms = [entry["blue_index"] * step for entry in history]
-    suggestion_red_index, suggestion_blue_index = view["suggestion_index"]
 
-    fig, axes = plt.subplots(1, 3, figsize=(17, 5), constrained_layout=True)
+    times = np.arange(0, total + 1, lab.step_ms)
+    red_grid, blue_grid = np.meshgrid(times, times, indexing="ij")
+    green_grid = total - red_grid - blue_grid
+    valid = green_grid >= 0
+    recipes = np.column_stack(
+        (red_grid[valid], blue_grid[valid], green_grid[valid])
+    )
+    points = np.asarray([_triangle_coordinates(recipe, total) for recipe in recipes])
+    measured_points = [
+        _triangle_coordinates(entry["recipe_ms"], total) for entry in lab.history()
+    ]
+    suggestion_point = _triangle_coordinates(view["suggestion"], total)
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5), constrained_layout=True)
     for ax, (title, values, cmap) in zip(axes, panels):
-        image = ax.imshow(
-            values.T,
-            origin="lower",
-            extent=extent,
-            interpolation="nearest",
-            aspect="auto",
-            cmap=cmap,
+        image = ax.tripcolor(
+            points[:, 0], points[:, 1], np.asarray(values)[valid],
+            shading="gouraud", cmap=cmap,
         )
-        ax.set_title(title)
-        ax.set_xlabel("Red pump (ms)")
-        ax.set_ylabel("Blue pump (ms)")
         fig.colorbar(image, ax=ax)
+        ax.set_title(title)
+
+        ax.plot([0.5, 0, 1, 0.5], [triangle_height, 0, 0, triangle_height],
+                color="black", linewidth=1)
+        ax.scatter([0.5, 0, 1], [triangle_height, 0, 0],
+                   c=["red", "blue", "green"], s=55, zorder=5)
+        ax.text(0.5, triangle_height + 0.04, "Red", color="red", ha="center")
+        ax.text(0, -0.06, "Blue", color="blue", ha="center")
+        ax.text(1, -0.06, "Green", color="green", ha="center")
+
+        measured_x = [point[0] for point in measured_points]
+        measured_y = [point[1] for point in measured_points]
         ax.scatter(
-            measured_red_ms, measured_blue_ms,
+            measured_x, measured_y,
             marker="x", s=65, linewidths=3.0, c="black", label="Measured",
         )
         ax.scatter(
-            measured_red_ms, measured_blue_ms,
+            measured_x, measured_y,
             marker="x", s=65, linewidths=1.2, c="white",
         )
         ax.scatter(
-            [suggestion_red_index * step], [suggestion_blue_index * step],
+            [suggestion_point[0]], [suggestion_point[1]],
             marker="*", s=260, c="red", edgecolors="white",
             linewidths=1.0, label="Next suggestion",
         )
         ax.legend(loc="upper right", fontsize=8)
+        ax.set_aspect("equal")
+        ax.set_xlim(-0.12, 1.12)
+        ax.set_ylim(-0.12, triangle_height + 0.12)
+        ax.axis("off")
+
     return fig
 
 
@@ -153,7 +215,10 @@ def main():
             with st.spinner(f"Taking {samples} reference readings..."):
                 result = lab.measure_reference(samples)
             st.session_state.notice = "Target saved"
-            st.sidebar.write(f"Reference RGB: {tuple(result['rgb'])}")
+            st.sidebar.markdown(
+                rgb_swatch(result["rgb"]) + f"Reference RGB: {tuple(result['rgb'])}",
+                unsafe_allow_html=True,
+            )
             st.rerun()
         except ACTION_ERRORS as exc:
             st.sidebar.error(str(exc))
@@ -171,7 +236,10 @@ def main():
         target = [round(value, 1) for value in lab.target_rgb]
         std = lab.target.get("per_channel_std") if lab.target else None
         detail = f" · repeatability {[round(value, 1) for value in std]}" if std else ""
-        st.write(f"**Target RGB:** {target}{detail}")
+        st.markdown(
+            rgb_swatch(target) + f"**Target RGB:** {target}{detail}",
+            unsafe_allow_html=True,
+        )
     else:
         st.warning("No target colour. Connect and use Measure target first.")
 
@@ -188,8 +256,9 @@ def main():
 
     st.pyplot(model_figure(lab, view), width="stretch")
     st.caption(
-        "White crosses: measured recipes. Red star: acquisition suggestion. "
-        "Blank triangle: invalid (red + blue would exceed total volume)."
+        "Each triangle shows every valid red/blue/green recipe, with 3000 ms "
+        "total pumping time. Each corner uses only its named colour. "
+        "White crosses: measured recipes. Red star: acquisition suggestion."
     )
 
     suggested = view["suggestion"]
@@ -259,14 +328,17 @@ def main():
     if lab.last_result is not None:
         result = lab.last_result
         st.subheader("Last result")
-        st.write(
-            f"RGB **{result['rgb']}** · score **{result['score']:.1f}** · "
-            + recipe_text(result["recipe"])
+        st.markdown(
+            rgb_swatch(result["rgb"])
+            + f"RGB **{result['rgb']}** · score **{result['score']:.1f}** · "
+            + recipe_text(result["recipe"]),
+            unsafe_allow_html=True,
         )
 
     st.subheader(f"History ({len(lab.history())} measurements)")
     rows = [
         {
+            "Colour": rgb_swatch_uri(entry["rgb"]),
             "Measurement": len(lab.history()) - index,
             "Red (ms)": entry["recipe_ms"][0],
             "Blue (ms)": entry["recipe_ms"][1],
@@ -277,7 +349,14 @@ def main():
         for index, entry in enumerate(reversed(lab.history()))
     ]
     if rows:
-        st.dataframe(rows, width="stretch", hide_index=True)
+        st.dataframe(
+            pd.DataFrame(rows),
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Colour": st.column_config.ImageColumn("Colour", width="small"),
+            },
+        )
     else:
         st.write("No measured experiments yet.")
     if lab.history_skipped:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Bayesian-optimisation loop for the colour-mixing autonomous lab.
 
-Adapted from BO.ipynb (Miguel A. Caro, Aalto University) and from
-manual_run/pro_alab_pyduino_loop.py. This module provides both the app's
-Bayesian model and a standalone terminal workflow.
+Adapted from BO.ipynb (Miguel A. Caro, Aalto University) and the original
+Python-Arduino loop. This module provides both the app's Bayesian model and a
+standalone terminal workflow.
 
 Model
 -----
@@ -436,7 +436,7 @@ def load_history(path=None, verbose=True):
 
 
 # --------------------------------------------------------------------------- #
-# Hardware and CSV I/O (same protocol as pro_alab_pyduino_loop.py)
+# Hardware and CSV I/O for this file's standalone terminal workflow
 # --------------------------------------------------------------------------- #
 
 def creating_ard_connection(port=None):

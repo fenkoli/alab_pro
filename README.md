@@ -1,46 +1,36 @@
-# alab_pro
+# Colour lab
 
-The application and all Python code it uses are contained in this directory.
+Run all commands from this `alab_pro_git` directory.
 
-## Structure
+## Files
 
-- `app.py` — Streamlit user interface.
-- `lab_session.py` — connection, measurement, and experiment-session logic.
-- `bo_loop.py` — Gaussian-process/Bayesian-optimisation model and simulation.
-- `manual_run/pro_alab_pyduino_loop_v2.py` — terminal-controlled v2 hardware loop; also supplies serial helpers to `lab_session.py`.
-- `manual_run/pro_alab_pyduino_loop.py` — older terminal-controlled hardware loop.
-- `ard_loop_scetch_v2/ard_loop_scetch_v2.ino` — Arduino firmware for the app and v2 manual loop.
-- `data/results.csv` and `data/target.json` — experiment history and measured target.
+- `app.py` — Streamlit user interface, including the triangle plots and RGB colour swatches.
+- `lab_session.py` — shared experiment workflow used by the app and terminal.
+- `bo_loop.py` — Gaussian-process model, Bayesian optimisation, simulation, and saved-data handling.
+- `pro_alab_pyduino.py` — simple Arduino v2 hardware functions; no ML or terminal prompts.
+- `run_experiment.py` — terminal-controlled experiment using the shared session.
+- `ard_loop_scetch_v2/ard_loop_scetch_v2.ino` — Arduino firmware required by the hardware functions.
+- `data/results.csv` and `data/target.json` — saved experiments and target colour.
 
-## Pump mapping
+Data defaults to `data/`. Set `ALAB_DATA_DIR` to use another directory; simulation data is kept separately in `data/simulation`.
 
-The first three colours are pumped sequentially. Green is derived so that the three times total 3000 ms; the fourth pump is unused.
-
-| Colour | Recipe slot | Arduino pin |
-|---|---|---:|
-| Red | `t1` | 7 |
-| Blue | `t2` | 11 |
-| Green | `t3` | 12 |
-| Unused | `t4` | 13 |
-
-## Run the app
-
-From this directory:
+## Streamlit app
 
 ```bash
 uv run --with streamlit --with numpy --with matplotlib streamlit run app.py
 ```
 
-For simulation, set a separate data directory first:
+Simulation:
 
 ```bash
 ALAB_DATA_DIR="$PWD/data/simulation" uv run --with streamlit --with numpy --with matplotlib streamlit run app.py
 ```
 
-## Run the v2 hardware loop in the terminal
+## Terminal experiment
 
 ```bash
-uv run python manual_run/pro_alab_pyduino_loop_v2.py
+uv run --with numpy python run_experiment.py
+uv run --with numpy python run_experiment.py --simulate
 ```
 
-Close Arduino IDE's Serial Monitor before connecting. Use the v2 Arduino sketch with the app and v2 manual loop.
+Upload the v2 Arduino sketch before using hardware, and close Arduino IDE's Serial Monitor before connecting.

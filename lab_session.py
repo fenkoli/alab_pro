@@ -1,26 +1,22 @@
-"""Shared engine for the colour-lab GUI and simulation tests.
+"""Session workflow for the new terminal and Streamlit colour-lab interfaces.
 
-This module connects the v2 Arduino protocol in
-manual_run/pro_alab_pyduino_loop_v2.py to the Bayesian model in bo_loop.py.
-It deliberately does not use the
-old bo_loop.measure(), because that function speaks the older RUN->RGB protocol;
-the v2 sketch uses RUN->DONE followed by GO->RGB.
-
-No Streamlit or terminal input here: every action is a method that can be called
-by a GUI button or by a test.  Call ALAB_DATA_DIR=<directory> before starting to
-store results and target.json somewhere other than ./data.
+All hardware I/O is delegated to pro_alab_pyduino.py. The local bo_loop.py
+provides the Gaussian-process model and data persistence. This module contains
+no user prompts, so the same session methods work in both interfaces.
 """
 
 import os
-import time
+import sys
 from pathlib import Path
 
 import numpy as np
 
 APP_DIR = Path(__file__).resolve().parent
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
 
 import bo_loop
-from manual_run import pro_alab_pyduino_loop_v2 as core
+import pro_alab_pyduino as hardware
 
 DEFAULT_DATA_DIR = Path(
     os.environ.get("ALAB_DATA_DIR", str(APP_DIR / "data"))
@@ -60,10 +56,10 @@ class LabSession:
 
     @staticmethod
     def available_ports():
-        """Human-friendly serial-port choices for the GUI."""
+        """Human-friendly serial-port choices for the UI and terminal."""
         return [
             {"device": port.device, "label": f"{port.device} — {port.description}"}
-            for port in core.serial.tools.list_ports.comports()
+            for port in hardware.list_serial_ports()
         ]
 
     def connect(self, port=None):
@@ -75,14 +71,13 @@ class LabSession:
             return "Simulation connected"
         if not port:
             raise ValueError("Choose a serial port first")
-        self.connection = core.creating_ard_connection(port)
+        self.connection = hardware.open_connection(port)
         self.port = port
         self.connected = True
         return f"Connected to {port}"
 
     def disconnect(self):
-        if self.connection is not None:
-            self.connection.close()
+        hardware.close_connection(self.connection)
         self.connection = None
         self.port = None
         self.connected = False
@@ -95,18 +90,6 @@ class LabSession:
     def _require_target(self):
         if bo_loop.TARGET_RGB is None:
             raise RuntimeError("Measure or load a target colour first")
-
-    def _wait_for(self, prefix, timeout_s):
-        """Wait for an Arduino line, with a timeout instead of hanging."""
-        deadline = time.monotonic() + timeout_s
-        while time.monotonic() < deadline:
-            line = core.read_line(self.connection)
-            if line.startswith(prefix):
-                return line
-        raise TimeoutError(
-            f"Arduino did not send '{prefix}' within {timeout_s:.0f} s. "
-            "Check the connection and whether the v2 sketch is running."
-        )
 
     @staticmethod
     def recipe_from_times(red_ms, blue_ms):
@@ -131,19 +114,14 @@ class LabSession:
         self._require_connection()
         if self.simulate:
             return "Simulated pump-line flush complete"
-        self.connection.reset_input_buffer()
-        core.sent_seconds(self.connection, core.FLUSH_MS)
-        timeout_s = sum(core.FLUSH_MS) / 1000.0 + 5.0
-        self._wait_for("DONE", timeout_s)
+        hardware.flush_pumps(self.connection)
         return "Pump-line flush complete"
 
     def calibrate(self):
         self._require_connection()
         if self.simulate:
             return "Simulated colour-sensor calibration complete"
-        self.connection.reset_input_buffer()
-        self.connection.write(b"CAL\n")
-        self._wait_for("CAL DONE", 10.0)
+        hardware.calibrate_sensor(self.connection)
         return "Colour-sensor calibration complete"
 
     def measure_reference(self, samples=5):
@@ -153,17 +131,11 @@ class LabSession:
         if samples < 2:
             raise ValueError("Take at least two reference samples")
 
-        measured = []
         recipe = list(bo_loop.SIM_REFERENCE_RECIPE)
-        for _ in range(samples):
-            if self.simulate:
-                rgb = bo_loop.simulate_rgb(recipe)
-            else:
-                self.connection.reset_input_buffer()
-                self.connection.write(b"GO\n")
-                line = self._wait_for("RGB ", 10.0)
-                rgb = [int(value) for value in line.split()[1:4]]
-            measured.append(rgb)
+        if self.simulate:
+            measured = [bo_loop.simulate_rgb(recipe) for _ in range(samples)]
+        else:
+            measured = hardware.measure_reference(self.connection, samples)
 
         array = np.asarray(measured, dtype=float)
         mean = array.mean(axis=0)
@@ -250,13 +222,8 @@ class LabSession:
             )
 
         self.pending_recipe = recipe
-        if self.simulate:
-            return recipe
-
-        self.connection.reset_input_buffer()
-        core.sent_seconds(self.connection, recipe)
-        timeout_s = sum(recipe) / 1000.0 + 5.0
-        self._wait_for("DONE", timeout_s)
+        if not self.simulate:
+            hardware.run_recipe(self.connection, recipe)
         return recipe
 
     def measure(self):
@@ -270,10 +237,7 @@ class LabSession:
         if self.simulate:
             rgb = bo_loop.simulate_rgb(recipe)
         else:
-            self.connection.reset_input_buffer()
-            self.connection.write(b"GO\n")
-            line = self._wait_for("RGB ", 10.0)
-            rgb = [int(value) for value in line.split()[1:4]]
+            rgb = hardware.read_rgb(self.connection)
 
         score = bo_loop.score(rgb)
         bo_loop.save_result(recipe, rgb)
