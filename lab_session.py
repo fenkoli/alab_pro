@@ -1,7 +1,8 @@
 """Shared engine for the colour-lab GUI and simulation tests.
 
-This module connects the v2 Arduino protocol in pro_alab_pyduino_loop_v2.py to
-the Bayesian model in ../ml_tests/bo_loop.py.  It deliberately does not use the
+This module connects the v2 Arduino protocol in
+manual_run/pro_alab_pyduino_loop_v2.py to the Bayesian model in bo_loop.py.
+It deliberately does not use the
 old bo_loop.measure(), because that function speaks the older RUN->RGB protocol;
 the v2 sketch uses RUN->DONE followed by GO->RGB.
 
@@ -11,19 +12,15 @@ store results and target.json somewhere other than ./data.
 """
 
 import os
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
 APP_DIR = Path(__file__).resolve().parent
-ML_DIR = APP_DIR.parent / "ml_tests"
-if str(ML_DIR) not in sys.path:
-    sys.path.insert(0, str(ML_DIR))
 
 import bo_loop
-import pro_alab_pyduino_loop_v2 as core
+from manual_run import pro_alab_pyduino_loop_v2 as core
 
 DEFAULT_DATA_DIR = Path(
     os.environ.get("ALAB_DATA_DIR", str(APP_DIR / "data"))
@@ -53,7 +50,7 @@ class LabSession:
         self.history_loaded = 0
         self.history_skipped = 0
 
-        # bo_loop keeps the notebook's configuration in module globals.
+        # The model keeps its configuration and measurement history in globals.
         bo_loop.PLOT = False
         bo_loop.DATA_CSV = self.data_csv
         bo_loop.TARGET_JSON = self.target_json
@@ -112,22 +109,23 @@ class LabSession:
         )
 
     @staticmethod
-    def recipe_from_times(t1, t2):
-        """Two pump times -> [red, blue, derived yellow, unused] in ms."""
-        t1, t2 = int(round(t1)), int(round(t2))
-        if t1 < 0 or t2 < 0:
+    def recipe_from_times(red_ms, blue_ms):
+        """Two pump times -> [red, blue, derived green, unused] in ms."""
+        red_ms, blue_ms = int(round(red_ms)), int(round(blue_ms))
+        if red_ms < 0 or blue_ms < 0:
             raise ValueError("Pump times cannot be negative")
-        if t1 + t2 > bo_loop.TOTAL_MS:
+        if red_ms + blue_ms > bo_loop.TOTAL_MS:
             raise ValueError(
                 f"red + blue must be at most {bo_loop.TOTAL_MS} ms "
-                "so that yellow is not negative"
+                "so that green is not negative"
             )
-        for value in (t1, t2):
+        for value in (red_ms, blue_ms):
             if value % bo_loop.STEP_MS:
                 raise ValueError(
                     f"Use multiples of {bo_loop.STEP_MS} ms for pump times"
                 )
-        return [t1, t2, bo_loop.TOTAL_MS - t1 - t2, 0]
+        green_ms = bo_loop.TOTAL_MS - red_ms - blue_ms
+        return [red_ms, blue_ms, green_ms, 0]
 
     def flush(self):
         self._require_connection()
@@ -181,10 +179,10 @@ class LabSession:
         }
 
     def reload_model(self):
-        """Load target and CSV history into the notebook's data structure."""
+        """Load the target and CSV history into the in-memory measurement list."""
         bo_loop.DATA_CSV = self.data_csv
         bo_loop.TARGET_JSON = self.target_json
-        bo_loop.reset_data()
+        bo_loop.reset_measurements()
         self.target = None
         self.history_loaded = self.history_skipped = 0
         if self.target_json.exists():
@@ -196,31 +194,40 @@ class LabSession:
     def model_view(self):
         """Return prediction, uncertainty and acquisition arrays for plotting."""
         self._require_target()
-        z, z_err = bo_loop.train_and_evaluate(
-            bo_loop.data,
-            bo_loop.BV0,
-            bo_loop.DELTA_BV,
-            bo_loop.SIGMA_BV,
-            bo_loop.DELTA_IJ,
+        predicted_scores, predicted_score_std = bo_loop.train_and_evaluate(
+            bo_loop.measurements,
+            bo_loop.SCORE_PRIOR_MEAN,
+            bo_loop.SCORE_PRIOR_STD,
+            bo_loop.MEASUREMENT_NOISE,
+            bo_loop.CORRELATION_LENGTH_CELLS,
             plot=False,
         )
         invalid = bo_loop.invalid_mask()
         valid = ~invalid
-        acquisition = z + bo_loop.BETA * z_err
+        acquisition = (
+            predicted_scores
+            + bo_loop.EXPLORATION_WEIGHT * predicted_score_std
+        )
 
-        i, j = bo_loop.argmaxN(np.where(invalid, -np.inf, acquisition), 2)
-        best_z = np.where(invalid, -np.inf, z)
-        best_i, best_j = bo_loop.argmaxN(best_z, 2)
+        red_index, blue_index = bo_loop.argmaxN(
+            np.where(invalid, -np.inf, acquisition), 2
+        )
+        best_score_grid = np.where(invalid, -np.inf, predicted_scores)
+        best_red_index, best_blue_index = bo_loop.argmaxN(best_score_grid, 2)
 
         # NaN cells are blank in matplotlib; -inf is only for argmax above.
         return {
-            "z": np.where(valid, z, np.nan),
-            "z_err": np.where(valid, z_err, np.nan),
+            "prediction": np.where(valid, predicted_scores, np.nan),
+            "uncertainty": np.where(valid, predicted_score_std, np.nan),
             "acquisition": np.where(valid, acquisition, np.nan),
-            "suggestion": bo_loop.grid_pump_ms(i, j),
-            "suggestion_index": (int(i), int(j)),
-            "predicted_recipe": bo_loop.grid_pump_ms(best_i, best_j),
-            "predicted_score": float(best_z[best_i, best_j]),
+            "suggestion": bo_loop.grid_pump_ms(red_index, blue_index),
+            "suggestion_index": (int(red_index), int(blue_index)),
+            "predicted_recipe": bo_loop.grid_pump_ms(
+                best_red_index, best_blue_index
+            ),
+            "predicted_score": float(
+                best_score_grid[best_red_index, best_blue_index]
+            ),
         }
 
     def pump(self, recipe):
@@ -233,11 +240,13 @@ class LabSession:
             )
         if len(recipe) != 4:
             raise ValueError("A recipe needs four pump times")
-        t1, t2, t3, t4 = [int(round(value)) for value in recipe]
-        recipe = self.recipe_from_times(t1, t2)
-        if t3 != recipe[2] or t4 != 0:
+        red_ms, blue_ms, green_ms, unused_ms = [
+            int(round(value)) for value in recipe
+        ]
+        recipe = self.recipe_from_times(red_ms, blue_ms)
+        if green_ms != recipe[2] or unused_ms != 0:
             raise ValueError(
-                "Yellow must be total - red - blue and the fourth pump must be 0"
+                "Green must be total - red - blue and the fourth pump must be 0"
             )
 
         self.pending_recipe = recipe
@@ -275,13 +284,13 @@ class LabSession:
             "recipe": recipe,
             "rgb": rgb,
             "score": score,
-            "measurement_number": len(bo_loop.data),
+            "measurement_number": len(bo_loop.measurements),
         }
         return self.last_result
 
     def history(self):
         """Measurement dictionaries from bo_loop, oldest first."""
-        return list(bo_loop.data)
+        return list(bo_loop.measurements)
 
     @property
     def target_rgb(self):
@@ -296,5 +305,5 @@ class LabSession:
         return bo_loop.STEP_MS
 
     @property
-    def beta(self):
-        return bo_loop.BETA
+    def exploration_weight(self):
+        return bo_loop.EXPLORATION_WEIGHT

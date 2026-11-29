@@ -24,7 +24,7 @@ ACTION_ERRORS = (RuntimeError, TimeoutError, OSError, ValueError)
 def recipe_text(recipe):
     return (
         f"red **{recipe[0]} ms**, blue **{recipe[1]} ms**, "
-        f"yellow **{recipe[2]} ms**"
+        f"green **{recipe[2]} ms**"
     )
 
 
@@ -34,15 +34,15 @@ def model_figure(lab, view):
     extent = (-step / 2, lab.total_ms + step / 2,
               -step / 2, lab.total_ms + step / 2)
     panels = (
-        ("Predicted score (higher is better)", view["z"], "viridis"),
-        ("Model uncertainty", view["z_err"], "magma"),
-        (f"Acquisition: score + {lab.beta:g} × uncertainty",
+        ("Predicted score (higher is better)", view["prediction"], "viridis"),
+        ("Model uncertainty", view["uncertainty"], "magma"),
+        (f"Acquisition: score + {lab.exploration_weight:g} × uncertainty",
          view["acquisition"], "plasma"),
     )
     history = lab.history()
-    measured_x = [entry["ig"] * step for entry in history]
-    measured_y = [entry["iq"] * step for entry in history]
-    suggestion_i, suggestion_j = view["suggestion_index"]
+    measured_red_ms = [entry["red_index"] * step for entry in history]
+    measured_blue_ms = [entry["blue_index"] * step for entry in history]
+    suggestion_red_index, suggestion_blue_index = view["suggestion_index"]
 
     fig, axes = plt.subplots(1, 3, figsize=(17, 5), constrained_layout=True)
     for ax, (title, values, cmap) in zip(axes, panels):
@@ -59,15 +59,15 @@ def model_figure(lab, view):
         ax.set_ylabel("Blue pump (ms)")
         fig.colorbar(image, ax=ax)
         ax.scatter(
-            measured_x, measured_y,
+            measured_red_ms, measured_blue_ms,
             marker="x", s=65, linewidths=3.0, c="black", label="Measured",
         )
         ax.scatter(
-            measured_x, measured_y,
+            measured_red_ms, measured_blue_ms,
             marker="x", s=65, linewidths=1.2, c="white",
         )
         ax.scatter(
-            [suggestion_i * step], [suggestion_j * step],
+            [suggestion_red_index * step], [suggestion_blue_index * step],
             marker="*", s=260, c="red", edgecolors="white",
             linewidths=1.0, label="Next suggestion",
         )
@@ -212,28 +212,28 @@ def main():
             st.error(str(exc))
 
     st.markdown("**Or choose another recipe**")
-    column_red, column_blue, column_yellow = st.columns(3)
+    column_red, column_blue, column_green = st.columns(3)
     with column_red:
-        red = st.number_input(
+        red_ms = st.number_input(
             "Red pump (ms)", min_value=0, max_value=lab.total_ms,
             value=suggested[0], step=lab.step_ms,
         )
     with column_blue:
-        blue = st.number_input(
+        blue_ms = st.number_input(
             "Blue pump (ms)", min_value=0, max_value=lab.total_ms,
             value=suggested[1], step=lab.step_ms,
         )
-    with column_yellow:
-        yellow = lab.total_ms - red - blue
-        st.metric("Yellow derived (ms)", yellow)
+    with column_green:
+        green_ms = lab.total_ms - red_ms - blue_ms
+        st.metric("Green derived (ms)", green_ms)
 
-    manual_valid = red + blue <= lab.total_ms
+    manual_valid = red_ms + blue_ms <= lab.total_ms
     if not manual_valid:
         st.error("Red + blue exceeds total pumping time; reduce a pump time.")
     if st.button("Pump manual recipe", disabled=busy or not manual_valid):
         try:
             with st.spinner("Pumping manual recipe..."):
-                lab.pump(LabSession.recipe_from_times(red, blue))
+                lab.pump(LabSession.recipe_from_times(red_ms, blue_ms))
             st.session_state.notice = "Pumping done. Place the cuvette, then Measure."
             st.rerun()
         except ACTION_ERRORS as exc:
@@ -268,11 +268,11 @@ def main():
     rows = [
         {
             "Measurement": len(lab.history()) - index,
-            "Red (ms)": entry["t"][0],
-            "Blue (ms)": entry["t"][1],
-            "Yellow (ms)": entry["t"][2],
+            "Red (ms)": entry["recipe_ms"][0],
+            "Blue (ms)": entry["recipe_ms"][1],
+            "Green (ms)": entry["recipe_ms"][2],
             "Measured RGB": tuple(entry["rgb"]),
-            "Score": round(entry["B"], 1),
+            "Score": round(entry["score"], 1),
         }
         for index, entry in enumerate(reversed(lab.history()))
     ]
