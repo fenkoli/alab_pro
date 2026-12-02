@@ -94,7 +94,7 @@ TOTAL_MS = 3000                  # total pumping time (cuvette volume, fixed)
 STEP_MS = 100                    # grid resolution
 GRID_SHAPE = (TOTAL_MS // STEP_MS + 1, TOTAL_MS // STEP_MS + 1)  # (31, 31)
 
-EXPLORATION_WEIGHT = 5.0         # exploration / exploitation trade-off
+EXPLORATION_WEIGHT = 2.0         # exploration / exploitation trade-off
 CORR_LEN_MS = 600.0              # kernel correlation length
 CORRELATION_LENGTH_CELLS = CORR_LEN_MS / STEP_MS
 
@@ -295,12 +295,11 @@ def set_target(rgb, per_channel_std=None):
         MEASUREMENT_NOISE = max(noise, MIN_MEASUREMENT_NOISE)
 
 
-def save_target(rgb, per_channel_std, recipe, n_samples):
+def save_target(rgb, per_channel_std, n_samples):
     TARGET_JSON.parent.mkdir(parents=True, exist_ok=True)
     doc = {
         "rgb": [float(v) for v in rgb],
         "per_channel_std": [float(v) for v in per_channel_std],
-        "recipe_ms": [int(v) for v in recipe],
         "n_samples": int(n_samples),
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
@@ -503,7 +502,7 @@ SIM_K = np.array([
 ])
 SIM_DEPTH = 1.2
 SIM_NOISE = 8.0
-SIM_REFERENCE_RECIPE = [1200, 900, 900, 0]   # hidden "reference sample"
+SIM_TARGET_RECIPE = [1200, 900, 900, 0]       # simulation-only target recipe
 _sim_rng = None
 
 
@@ -530,7 +529,7 @@ def simulate_rgb(pump_ms):
 def measure_target(args, connection):
     recipe = list(args.target_recipe)
     if args.simulate and sum(recipe) == 0:
-        recipe = list(SIM_REFERENCE_RECIPE)
+        recipe = list(SIM_TARGET_RECIPE)
         print(f"simulate: measuring the hidden reference recipe {recipe[:3]}")
 
     samples = []
@@ -542,7 +541,7 @@ def measure_target(args, connection):
     arr = np.asarray(samples, dtype=float)
     mean = arr.mean(axis=0)
     std = arr.std(axis=0, ddof=1) if len(samples) > 1 else np.zeros(3)
-    doc = save_target(mean, std, recipe, len(samples))
+    doc = save_target(mean, std, len(samples))
     print(f"target saved to {TARGET_JSON}")
     print(f"  rgb            = {tuple(round(v, 1) for v in doc['rgb'])}")
     print(f"  per-channel std= {tuple(round(v, 2) for v in doc['per_channel_std'])}")

@@ -131,8 +131,8 @@ class LabSession:
         if samples < 2:
             raise ValueError("Take at least two reference samples")
 
-        recipe = list(bo_loop.SIM_REFERENCE_RECIPE)
         if self.simulate:
+            recipe = list(bo_loop.SIM_TARGET_RECIPE)
             measured = [bo_loop.simulate_rgb(recipe) for _ in range(samples)]
         else:
             measured = hardware.measure_reference(self.connection, samples)
@@ -141,7 +141,7 @@ class LabSession:
         mean = array.mean(axis=0)
         std = array.std(axis=0, ddof=1)
         bo_loop.set_target(mean, std)
-        self.target = bo_loop.save_target(mean, std, recipe, samples)
+        self.target = bo_loop.save_target(mean, std, samples)
         # Re-score any existing experiments against the new target.
         self.reload_model()
         return {
