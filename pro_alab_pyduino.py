@@ -1,10 +1,8 @@
-# Simple hardware functions for the v2 Arduino protocol.
-#
+# Hardware functions for controlling the Arduino
+
 # The Arduino expects RUN -> DONE, CAL -> CAL DONE, and GO -> RGB.
-# This file contains no terminal loop, ML model, or file persistence.
 
 import time
-
 import serial.tools.list_ports
 
 
@@ -15,8 +13,8 @@ def list_serial_ports():
     return list(serial.tools.list_ports.comports())
 
 
-def open_connection(port=None):
-    # Open the Arduino port, optionally asking which port to use.
+def create_connection(port=None):
+    # Creating a py-arduino connection
     if port is None:
         ports = list_serial_ports()
         if not ports:
@@ -40,6 +38,7 @@ def close_connection(connection):
 
 
 def _drain_input(connection):
+    #Discards old data before receiving a new message from the Arduino
     connection.reset_input_buffer()
 
 

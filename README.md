@@ -4,7 +4,28 @@ Run all commands from the repository root (the folder containing `app.py`).
 
 Requires Python 3.10 or newer.
 
-## 1. Install dependencies
+## Experiment workflow (app with hardware)
+
+Upload the Arduino sketch (alab_pro_ard_scetch/alab_pro_ard_scetch.ino) to the board and start the app (see the app and dependency instructions below), then follow the workflow:
+
+0. **Connect Arduino** — connect the Arduino to the right port in the sidebar.
+1. **Flush pumps** — put the pump lines in the flush container and click **Flush pumps**.
+2. **Calibrate sensor** — place the white calibration reference in the sensor and click **Calibrate sensor**.
+3. **Measure target** — place the reference sample in the cuvette and click **Measure target**. The target is saved to `data/target.json`.
+4. **Pump sample** — place an empty cuvette under the pump outlet, then click **Pump suggested recipe** or enter manual pump times.
+5. **Measure sample** — place the cuvette in the colour sensor and click **Measure pending sample**. The result is added to `data/results.csv`.
+6. **Get the next suggestion** — the model updates and shows the next recommended recipe under **Next experiment**.
+7. **Repeat** — go back to step 4: pump the suggested recipe, measure the sample, and let the model suggest the next measurement.
+
+The target is measured once at the start of a run. The repeating loop is:
+
+**pump sample → measure sample → model suggests next recipe → pump sample …**
+
+If you start a new run with a different reference sample, repeat step 3.
+
+In simulation mode, the same buttons work, but the readings are generated instead of coming from the Arduino.
+
+## Install dependencies
 
 Choose **one** option. This is only needed once. Simulation uses the same packages, so there is no separate installation for it.
 
@@ -122,26 +143,6 @@ uv run python run_experiment.py --simulate
 
 Use `ALAB_DATA_DIR` if you want to keep simulation output separate from real measurements.
 
-## 3. Experiment workflow — app with hardware
-
-Start the app, connect the Arduino in the sidebar, then follow the workflow:
-
-1. **Flush pumps** — put the pump lines in the flush container and click **Flush pumps**.
-2. **Calibrate sensor** — place the white calibration reference in the sensor and click **Calibrate sensor**.
-3. **Measure target** — place the reference sample in the cuvette and click **Measure target**. The target is saved to `data/target.json`.
-4. **Pump sample** — place an empty cuvette under the pump outlet, then click **Pump suggested recipe** or enter manual pump times.
-5. **Measure sample** — place the cuvette in the colour sensor and click **Measure pending sample**. The result is added to `data/results.csv`.
-6. **Get the next suggestion** — the model updates and shows the next recommended recipe under **Next experiment**.
-7. **Repeat** — go back to step 4: pump the suggested recipe, measure the sample, and let the model suggest the next measurement.
-
-The target is measured once at the start of a run. The repeating loop is:
-
-**pump sample → measure sample → model suggests next recipe → pump sample …**
-
-If you start a new run with a different reference sample, repeat step 3.
-
-In simulation mode, the same buttons work, but the readings are generated instead of coming from the Arduino.
-
 ## Files
 
 - `app.py` — Streamlit user interface, including the triangle plots and RGB colour swatches.
@@ -152,8 +153,16 @@ In simulation mode, the same buttons work, but the readings are generated instea
 - `alab_pro_ard_scetch/alab_pro_ard_scetch.ino` — Arduino firmware required by the hardware functions.
 - `requirements.txt` — Python dependencies for pip users.
 - `pyproject.toml` and `uv.lock` — project metadata and locked dependencies for uv users.
+- `THIRD_PARTY_NOTICES.md` — license notice for adapted third-party code.
 - `data/results.csv` and `data/target.json` — saved experiments and target colour.
 
 Data defaults to `data/`. Set `ALAB_DATA_DIR` to use another directory; simulation data is kept separately in `data/simulation`.
+
+## Acknowledgements
+
+The Gaussian-process and Bayesian-optimisation code in `bo_loop.py` is adapted
+from the `BO.ipynb` notebook in [AIforCHEM](https://github.com/mcaroba/AIforCHEM)
+by Miguel A. Caro. AIforCHEM is released under the MIT License; the full notice
+is in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 Upload `alab_pro_ard_scetch/alab_pro_ard_scetch.ino` with the Arduino IDE before using hardware, and close the Arduino IDE Serial Monitor before connecting.

@@ -1,10 +1,6 @@
-# Streamlit interface using the new Arduino hardware-backed session.
+# Streamlit interface using Arduino hardware-backed session.
 #
-# Run from the alab_pro_git directory with:
-#
-# uv run --with streamlit --with numpy --with matplotlib streamlit run app.py
-#
-# Check Simulate hardware to try the complete workflow without an Arduino.
+# Use simulation to complete workflow without an Arduino.
 
 import base64
 import sys

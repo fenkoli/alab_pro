@@ -1,7 +1,6 @@
-// EDIT: core loop = tested colour sketch + sequential pumps + handshake with Python.
-// Python sends:  RUN <t1> <t2> <t3> <t4>\n   (milliseconds)  -> pumps, answers DONE
-// Python sends:  CAL\n                                        -> calibration, answers CAL DONE
-// Python sends:  GO\n                                         -> one fresh measurement, answers RGB <r> <g> <b>
+// Python sends: RUN <t1> <t2> <t3> <t4>\n   (milliseconds)  -> pumps, answers DONE
+// Python sends: CAL\n -> calibration, answers CAL DONE
+// Python sends: GO\n -> one fresh measurement, answers RGB <r> <g> <b>
 // Pumping and measuring are separate commands so the cuvette can be placed in between.
 
 #include <avr/io.h>
@@ -9,7 +8,7 @@
 #include <stdlib.h>// EDIT: atol
 #include <string.h>// EDIT: strtok
 
-#define RESOLUTION 65536    // Timer1 is 16 bit
+#define RESOLUTION 65536 // Timer1 is 16 bit
 
 class TimerOne
 {

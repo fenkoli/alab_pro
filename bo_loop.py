@@ -2,12 +2,14 @@
 # Bayesian-optimisation loop for the colour-mixing autonomous lab.
 #
 # Adapted from BO.ipynb (Miguel A. Caro, Aalto University) and the original
-# Python-Arduino loop. This module provides both the app's Bayesian model and a
-# standalone terminal workflow.
+# Python-Arduino loop (the initial workflow loop version tested with hardware before vibe coding the app).
+# AIforCHEM is MIT-licensed; see THIRD_PARTY_NOTICES.md.
+# This module provides both the app's Bayesian model and a standalone terminal workflow.
 #
 # Model
 # -----
 # The Gaussian process and acquisition function are the ones from BO.ipynb:
+#
 #
 # predicted_scores, predicted_score_std = train_and_evaluate(...)
 # acquisition = predicted_scores + EXPLORATION_WEIGHT * predicted_score_std
@@ -19,7 +21,7 @@
 # t1 = pump 0 (red)     0 .. TOTAL_MS in STEP_MS steps
 # t2 = pump 1 (blue)    0 .. TOTAL_MS in STEP_MS steps
 # t3 = TOTAL_MS - t1 - t2   (green, derived so the total volume is constant)
-# t4 = 0                    (fourth pump unused)
+# t4 = 0                    (fourth pump unused in the workflow, included for washing adaptations)
 #
 # Grid cells with t1 + t2 > TOTAL_MS have no valid green time; they are masked
 # out of the acquisition function only.
@@ -39,26 +41,8 @@
 #
 # Target colour
 # -------------
-# The reference is measured, not hard-coded.  Put the reference sample in the
-# cuvette and run:
-#
-# python bo_loop.py --measure-target
-#
-# This sends RUN 0 0 0 0 (all pumps zero: the sketch skips them and only takes
-# a reading) several times and stores the mean RGB plus its repeatability in
-# data/target.json. The repeatability also seeds the GP MEASUREMENT_NOISE prior.
-# Normal runs load data/target.json.
-#
-# Usage
-# -----
-# python bo_loop.py --simulate --measure-target     # make a simulated target
-# python bo_loop.py --simulate --cycles 30          # run without hardware
-# python bo_loop.py                                 # real hardware, Ctrl-C stops
-# python bo_loop.py --measure-target                # measure the reference
-#
-# Requires numpy (and matplotlib for --plot) on top of pyserial, e.g.:
-#
-# uv run --with numpy --with matplotlib python bo_loop.py --simulate --cycles 30
+# The reference is measured colored water. 
+
 
 import argparse
 import csv
@@ -81,28 +65,28 @@ except ImportError:# pragma: no cover
     serial = None
 
 
-# ---------------------------------------------------------------------------
+
 # Configuration
-# ---------------------------------------------------------------------------
+
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DATA_CSV = SCRIPT_DIR / "data" / "results.csv"
 TARGET_JSON = SCRIPT_DIR / "data" / "target.json"
 
-TOTAL_MS = 3000# total pumping time (cuvette volume, fixed)
-STEP_MS = 100# grid resolution
+TOTAL_MS = 3000 # total pumping time (cuvette volume, fixed)
+STEP_MS = 100 # grid resolution
 GRID_SHAPE = (TOTAL_MS // STEP_MS + 1, TOTAL_MS // STEP_MS + 1)# (31, 31)
 
-EXPLORATION_WEIGHT = 2.0# exploration / exploitation trade-off
-CORR_LEN_MS = 600.0# kernel correlation length
+EXPLORATION_WEIGHT = 2.0 # controls exploration and exploitation weight
+CORR_LEN_MS = 600.0 # kernel correlation length
 CORRELATION_LENGTH_CELLS = CORR_LEN_MS / STEP_MS
 
 # GP priors. Scores are negative distances in RGB space, so a score of 0 is a
 # perfect match and -441 is the worst possible (black vs white).
-SCORE_PRIOR_MEAN = -250.0# expected score
-SCORE_PRIOR_STD = 150.0# expected score range
-MEASUREMENT_NOISE = 25.0# replaced by reference repeatability
-MIN_MEASUREMENT_NOISE = 1.0# never let the noise prior collapse to zero
+SCORE_PRIOR_MEAN = -250.0 # expected score
+SCORE_PRIOR_STD = 150.0 # expected score range
+MEASUREMENT_NOISE = 25.0 # replaced by reference repeatability
+MIN_MEASUREMENT_NOISE = 1.0 # never let the noise prior collapse to zero
 
 TARGET_RGB = None# loaded from data/target.json
 PLOT = False# overridden by --plot
@@ -111,9 +95,8 @@ PLOT = False# overridden by --plot
 measurements = []
 
 
-# ---------------------------------------------------------------------------
-# Gaussian process equations from BO.ipynb cell 0, with lab-specific names
-# ---------------------------------------------------------------------------
+## Gaussian process equations (from BO.ipynb by Miguel A. Caro, Aalto University)
+
 
 def cov(red_index_1, blue_index_1, red_index_2, blue_index_2,
         score_prior_std, correlation_length_cells):
@@ -265,16 +248,16 @@ def _plot_model(red_ms_grid, blue_ms_grid, predicted_scores,
 
 
 def argmaxN(A, N):
-    # This function finds the location of a maximum for an N-dimensional array (BO.ipynb cell 3).
+    # This function finds the location of a maximum for an N-dimensional array (BO.ipynb cell 3, Miguel A. Caro, Aalto University).
     s = A.shape
     new_shp = s[:-N] + (np.prod(s[-N:]),)
     max_idx = A.reshape(new_shp).argmax(-1)
     return np.unravel_index(max_idx, s[-N:])
 
 
-# ---------------------------------------------------------------------------
-# Objective and target colour
-# ---------------------------------------------------------------------------
+
+## Objective and target colour
+
 
 def score(rgb):
     # Higher is better: minus the distance to the reference colour.
@@ -286,7 +269,7 @@ def score(rgb):
 
 
 def set_target(rgb, per_channel_std=None):
-    # Set the reference colour in memory (used by --measure-target).
+    # Set the reference colour in memory (used by target measurement and loading).
     global TARGET_RGB, MEASUREMENT_NOISE
     TARGET_RGB = np.asarray(rgb, dtype=float)
     if per_channel_std is not None:
@@ -321,9 +304,7 @@ def load_target(path=None):
     return doc
 
 
-# ---------------------------------------------------------------------------
 # Grid helpers, acquisition, history
-# ---------------------------------------------------------------------------
 
 def grid_pump_ms(red_index, blue_index):
     # Grid indices -> red, blue, derived green and unused pump times in ms.
@@ -490,9 +471,8 @@ def save_result(pump_ms, rgb_result):
         writer.writerow([*[int(round(t)) for t in pump_ms], *rgb_result])
 
 
-# ---------------------------------------------------------------------------
 # Simulation (--simulate): smooth Beer-Lambert style ground truth
-# ---------------------------------------------------------------------------
+
 
 # Absorbance per unit fraction for the red, blue and green liquids.
 SIM_K = np.array([
@@ -522,9 +502,8 @@ def simulate_rgb(pump_ms):
     return [int(v) for v in np.clip(np.rint(rgb), 0, 255)]
 
 
-# ---------------------------------------------------------------------------
 # Workflows
-# ---------------------------------------------------------------------------
+
 
 def measure_target(args, connection):
     recipe = list(args.target_recipe)

@@ -1,8 +1,4 @@
 # Manual terminal workflow for the colour lab.
-#
-# Run from alab_pro_git:
-# uv run --with numpy python run_experiment.py
-# uv run --with numpy python run_experiment.py --simulate
 
 import sys
 
@@ -59,7 +55,6 @@ def loop(session):
 
 
 def main():
-    # lab/ owns its own data by default; ALAB_DATA_DIR can override the location.
     session = LabSession(simulate="--simulate" in sys.argv)
     try:
         loop(session)
