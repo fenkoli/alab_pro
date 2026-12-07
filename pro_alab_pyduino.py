@@ -1,8 +1,7 @@
-"""Simple hardware functions for the v2 Arduino protocol.
-
-The Arduino expects RUN -> DONE, CAL -> CAL DONE, and GO -> RGB.
-This file contains no terminal loop, ML model, or file persistence.
-"""
+# Simple hardware functions for the v2 Arduino protocol.
+#
+# The Arduino expects RUN -> DONE, CAL -> CAL DONE, and GO -> RGB.
+# This file contains no terminal loop, ML model, or file persistence.
 
 import time
 
@@ -17,7 +16,7 @@ def list_serial_ports():
 
 
 def open_connection(port=None):
-    """Open the Arduino port, optionally asking which port to use."""
+    # Open the Arduino port, optionally asking which port to use.
     if port is None:
         ports = list_serial_ports()
         if not ports:
@@ -31,7 +30,7 @@ def open_connection(port=None):
     connection.timeout = 1
     connection.port = port
     connection.open()
-    time.sleep(2)  # Opening the port resets the Arduino.
+    time.sleep(2)# Opening the port resets the Arduino.
     return connection
 
 
@@ -49,7 +48,7 @@ def _read_line(connection):
 
 
 def wait_for_line(connection, prefix, timeout_s):
-    """Discard unrelated lines until prefix arrives or the timeout expires."""
+    # Discard unrelated lines until prefix arrives or the timeout expires.
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         line = _read_line(connection)
@@ -72,7 +71,7 @@ def _parse_rgb(line):
 
 
 def run_recipe(connection, recipe_ms):
-    """Run red, blue, green and unused pump times, then wait for DONE."""
+    # Run red, blue, green and unused pump times, then wait for DONE.
     recipe = [int(round(value)) for value in recipe_ms]
     if len(recipe) != 4:
         raise ValueError("A recipe needs four pump times")
@@ -90,21 +89,21 @@ def flush_pumps(connection):
 
 
 def calibrate_sensor(connection):
-    """Calibrate with the white reference already in place."""
+    # Calibrate with the white reference already in place.
     _drain_input(connection)
     connection.write(b"CAL\n")
     wait_for_line(connection, "CAL DONE", 10)
 
 
 def read_rgb(connection):
-    """Read the sample currently in the sensor."""
+    # Read the sample currently in the sensor.
     _drain_input(connection)
     connection.write(b"GO\n")
     return _parse_rgb(wait_for_line(connection, "RGB ", 10))
 
 
 def measure_reference(connection, samples=5):
-    """Return repeated RGB readings of the reference sample."""
+    # Return repeated RGB readings of the reference sample.
     samples = int(samples)
     if samples < 1:
         raise ValueError("At least one reference sample is required")

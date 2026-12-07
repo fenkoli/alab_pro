@@ -1,9 +1,8 @@
-"""Manual terminal workflow for the colour lab.
-
-Run from alab_pro_git:
-    uv run --with numpy python run_experiment.py
-    uv run --with numpy python run_experiment.py --simulate
-"""
+# Manual terminal workflow for the colour lab.
+#
+# Run from alab_pro_git:
+# uv run --with numpy python run_experiment.py
+# uv run --with numpy python run_experiment.py --simulate
 
 import sys
 

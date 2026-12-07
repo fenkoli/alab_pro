@@ -1,11 +1,10 @@
-"""Streamlit interface using the new Arduino hardware-backed session.
-
-Run from the alab_pro_git directory with:
-
-    uv run --with streamlit --with numpy --with matplotlib streamlit run app.py
-
-Check "Simulate hardware" to try the complete workflow without an Arduino.
-"""
+# Streamlit interface using the new Arduino hardware-backed session.
+#
+# Run from the alab_pro_git directory with:
+#
+# uv run --with streamlit --with numpy --with matplotlib streamlit run app.py
+#
+# Check Simulate hardware to try the complete workflow without an Arduino.
 
 import base64
 import sys
@@ -34,7 +33,7 @@ def _rgb_channels(rgb):
 
 
 def rgb_swatch(rgb):
-    """Small HTML colour square for target and measurement readouts."""
+    # Small HTML colour square for target and measurement readouts.
     red, green, blue = _rgb_channels(rgb)
     return (
         '<span style="display:inline-block;width:24px;height:24px;'
@@ -44,7 +43,7 @@ def rgb_swatch(rgb):
 
 
 def rgb_swatch_uri(rgb):
-    """Small RGB square encoded for Streamlit's dataframe image column."""
+    # Small RGB square encoded for Streamlit's dataframe image column.
     red, green, blue = _rgb_channels(rgb)
     svg = (
         '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">'
@@ -65,7 +64,7 @@ def recipe_text(recipe):
 
 
 def _triangle_coordinates(recipe_ms, total_ms):
-    """Map red/blue/green pump times to an equilateral triangle."""
+    # Map red/blue/green pump times to an equilateral triangle.
     red_fraction = float(recipe_ms[0]) / total_ms
     green_fraction = float(recipe_ms[2]) / total_ms
     return (
@@ -75,7 +74,7 @@ def _triangle_coordinates(recipe_ms, total_ms):
 
 
 def model_figure(lab, view):
-    """Prediction and uncertainty on the red/blue/green recipe triangle."""
+    # Prediction and uncertainty on the red/blue/green recipe triangle.
     total = lab.total_ms
     triangle_height = np.sqrt(3) / 2
     panels = (

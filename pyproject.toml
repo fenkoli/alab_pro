@@ -1,7 +1,11 @@
 [project]
 name = "alab-pro"
 version = "0.1.0"
-requires-python = ">=3.14"
+requires-python = ">=3.10"
 dependencies = [
-    "pyserial>=3.5",
+    "pyserial>=3.5,<4",
+    "numpy>=1.26,<3",
+    "matplotlib>=3.8,<4",
+    "pandas>=2.0,<4",
+    "streamlit>=1.30,<2",
 ]

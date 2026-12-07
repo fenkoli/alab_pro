@@ -1,9 +1,8 @@
-"""Session workflow for the new terminal and Streamlit colour-lab interfaces.
-
-All hardware I/O is delegated to pro_alab_pyduino.py. The local bo_loop.py
-provides the Gaussian-process model and data persistence. This module contains
-no user prompts, so the same session methods work in both interfaces.
-"""
+# Session workflow for the new terminal and Streamlit colour-lab interfaces.
+#
+# All hardware I/O is delegated to pro_alab_pyduino.py. The local bo_loop.py
+# provides the Gaussian-process model and data persistence. This module contains
+# no user prompts, so the same session methods work in both interfaces.
 
 import os
 import sys
@@ -24,11 +23,10 @@ DEFAULT_DATA_DIR = Path(
 
 
 class LabSession:
-    """One connected lab session.
-
-    Exactly one LabSession should live in st.session_state; creating a new one
-    for every Streamlit rerun would reset the Arduino and discard history.
-    """
+    # One connected lab session.
+    #
+    # Exactly one LabSession should live in st.session_state; creating a new one
+    # for every Streamlit rerun would reset the Arduino and discard history.
 
     def __init__(self, simulate=False, sim_seed=0, data_dir=None):
         self.simulate = simulate
@@ -56,7 +54,7 @@ class LabSession:
 
     @staticmethod
     def available_ports():
-        """Human-friendly serial-port choices for the UI and terminal."""
+        # Human-friendly serial-port choices for the UI and terminal.
         return [
             {"device": port.device, "label": f"{port.device} — {port.description}"}
             for port in hardware.list_serial_ports()
@@ -93,7 +91,7 @@ class LabSession:
 
     @staticmethod
     def recipe_from_times(red_ms, blue_ms):
-        """Two pump times -> [red, blue, derived green, unused] in ms."""
+        # Two pump times -> [red, blue, derived green, unused] in ms.
         red_ms, blue_ms = int(round(red_ms)), int(round(blue_ms))
         if red_ms < 0 or blue_ms < 0:
             raise ValueError("Pump times cannot be negative")
@@ -125,14 +123,14 @@ class LabSession:
         return "Colour-sensor calibration complete"
 
     def measure_reference(self, samples=5):
-        """Measure the reference sample and save data/target.json."""
+        # Measure the reference sample and save data/target.json.
         self._require_connection()
         samples = int(samples)
         if samples < 2:
             raise ValueError("Take at least two reference samples")
 
+        recipe = list(bo_loop.SIM_REFERENCE_RECIPE) if self.simulate else [0, 0, 0, 0]
         if self.simulate:
-            recipe = list(bo_loop.SIM_TARGET_RECIPE)
             measured = [bo_loop.simulate_rgb(recipe) for _ in range(samples)]
         else:
             measured = hardware.measure_reference(self.connection, samples)
@@ -141,7 +139,7 @@ class LabSession:
         mean = array.mean(axis=0)
         std = array.std(axis=0, ddof=1)
         bo_loop.set_target(mean, std)
-        self.target = bo_loop.save_target(mean, std, samples)
+        self.target = bo_loop.save_target(mean, std, recipe, samples)
         # Re-score any existing experiments against the new target.
         self.reload_model()
         return {
@@ -151,7 +149,7 @@ class LabSession:
         }
 
     def reload_model(self):
-        """Load the target and CSV history into the in-memory measurement list."""
+        # Load the target and CSV history into the in-memory measurement list.
         bo_loop.DATA_CSV = self.data_csv
         bo_loop.TARGET_JSON = self.target_json
         bo_loop.reset_measurements()
@@ -164,7 +162,7 @@ class LabSession:
             )
 
     def model_view(self):
-        """Return prediction, uncertainty and acquisition arrays for plotting."""
+        # Return prediction, uncertainty and acquisition arrays for plotting.
         self._require_target()
         predicted_scores, predicted_score_std = bo_loop.train_and_evaluate(
             bo_loop.measurements,
@@ -203,7 +201,7 @@ class LabSession:
         }
 
     def pump(self, recipe):
-        """Pump one recipe and wait for DONE; measurement is a separate action."""
+        # Pump one recipe and wait for DONE; measurement is a separate action.
         self._require_connection()
         self._require_target()
         if self.pending_recipe is not None:
@@ -227,7 +225,7 @@ class LabSession:
         return recipe
 
     def measure(self):
-        """Read the pumped sample, save CSV, and add it to the ML model."""
+        # Read the pumped sample, save CSV, and add it to the ML model.
         self._require_connection()
         self._require_target()
         if self.pending_recipe is None:
@@ -253,7 +251,7 @@ class LabSession:
         return self.last_result
 
     def history(self):
-        """Measurement dictionaries from bo_loop, oldest first."""
+        # Measurement dictionaries from bo_loop, oldest first.
         return list(bo_loop.measurements)
 
     @property

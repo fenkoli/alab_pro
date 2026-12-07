@@ -1,4 +1,4 @@
-//EDIT: core loop = tested colour sketch + sequential pumps + handshake with Python.
+// EDIT: core loop = tested colour sketch + sequential pumps + handshake with Python.
 // Python sends:  RUN <t1> <t2> <t3> <t4>\n   (milliseconds)  -> pumps, answers DONE
 // Python sends:  CAL\n                                        -> calibration, answers CAL DONE
 // Python sends:  GO\n                                         -> one fresh measurement, answers RGB <r> <g> <b>
@@ -6,8 +6,8 @@
 
 #include <avr/io.h>
 #include <avr/interrupt.h>
-#include <stdlib.h>          //EDIT: atol
-#include <string.h>          //EDIT: strtok
+#include <stdlib.h>// EDIT: atol
+#include <string.h>// EDIT: strtok
 
 #define RESOLUTION 65536    // Timer1 is 16 bit
 
@@ -46,7 +46,7 @@ ISR(TIMER1_OVF_vect)          // interrupt service routine that wraps a user def
 
 void TimerOne::initialize(long microseconds)
 {
-  TCCR1A = 0;                 // clear control register A 
+  TCCR1A = 0;// clear control register A
   TCCR1B = _BV(WGM13);        // set mode as phase and frequency correct pwm, stop the timer
   setPeriod(microseconds);
 }
@@ -106,7 +106,7 @@ void TimerOne::attachInterrupt(void (*isr)(), long microseconds)
 
 void TimerOne::detachInterrupt()
 {
-  TIMSK1 &= ~_BV(TOIE1);                                   // clears the timer overflow interrupt enable bit 
+  TIMSK1 &= ~_BV(TOIE1);// clears the timer overflow interrupt enable bit
 }
 
 void TimerOne::start()
@@ -135,10 +135,10 @@ int   g_array[3];     // store the RGB value
 int   g_flag = 0;     // filter of RGB queue
 float g_SF[3];        // save the RGB Scale factor
 
-//EDIT: pump pins from Group_pump.ino
+// EDIT: pump pins from Group_pump.ino
 const uint8_t PUMP_PINS[4] = {7, 11, 12, 13};
 
-//EDIT: run the pumps one after another
+// EDIT: run the pumps one after another
 void runPumps(unsigned int ms[4])
 {
   for (uint8_t i = 0; i < 4; i++) {
@@ -183,26 +183,26 @@ void TSC_Callback()
   {
     case 0:
       Serial.println("->WB Start");
-      TSC_WB(LOW, LOW);              //Filter without Red         
+      TSC_WB(LOW, LOW);// Filter without Red
       break;
     case 1:
       Serial.print("->Frequency R=");
       Serial.println(g_count);
       g_array[0] = g_count;
-      TSC_WB(HIGH, HIGH);            //Filter without Green        
+      TSC_WB(HIGH, HIGH);// Filter without Green
       break;    
     case 2:
       Serial.print("->Frequency G=");        
       Serial.println(g_count);
       g_array[1] = g_count;
-      TSC_WB(LOW, HIGH);             //Filter without Blue
+      TSC_WB(LOW, HIGH);// Filter without Blue
       break; 
     case 3:
       Serial.print("->Frequency B=");
       Serial.println(g_count);
       Serial.println("->WB End");
       g_array[2] = g_count;
-      TSC_WB(HIGH, LOW);            //Clear(no filter)   
+      TSC_WB(HIGH, LOW);// Clear(no filter)
       break;
     default:     
       g_count = 0;        
@@ -210,7 +210,7 @@ void TSC_Callback()
   }
 } 
 
- void TSC_WB(int Level0, int Level1)  //White Balance
+ void TSC_WB(int Level0, int Level1)// White Balance
  {
    g_count = 0;
    g_flag ++;
@@ -219,7 +219,7 @@ void TSC_Callback()
  }
  void setup()
  {
-   //EDIT: pump pins off
+   // EDIT: pump pins off
    for (uint8_t i = 0; i < 4; i++) {
      pinMode(PUMP_PINS[i], OUTPUT);
      digitalWrite(PUMP_PINS[i], LOW);
@@ -233,9 +233,9 @@ void TSC_Callback()
    delay(4000); 
    for(int i=0; i<3; i++)
    Serial.println(g_array[i]);
-   g_SF[0] = 255.0/ g_array[0];     //R Scale factor
-   g_SF[1] = 255.0/ g_array[1] ;    //G Scale factor
-   g_SF[2] = 255.0/ g_array[2] ;    //B Scale factor
+   g_SF[0] = 255.0/ g_array[0];// R Scale factor
+   g_SF[1] = 255.0/ g_array[1] ;// G Scale factor
+   g_SF[2] = 255.0/ g_array[2] ;// B Scale factor
    Serial.println(g_SF[0]);
    Serial.println(g_SF[1]);
    Serial.println(g_SF[2]); 
@@ -247,7 +247,7 @@ void TSC_Callback()
    String cmd = Serial.readStringUntil('\n');
    cmd.trim();
 
-   //EDIT: CAL = calibration measurement, Python asks before sending it
+   // EDIT: CAL = calibration measurement, Python asks before sending it
    if (cmd == "CAL") {
      g_flag = 0;
      delay(4500);                       // one fresh R/G/B cycle
@@ -258,7 +258,7 @@ void TSC_Callback()
      return;
    }
 
-   //EDIT: GO = measurement, sent by Python after the cuvette is placed
+   // EDIT: GO = measurement, sent by Python after the cuvette is placed
    if (cmd == "GO") {
      g_flag = 0;
      delay(4500);                       // one fresh R/G/B cycle
@@ -271,20 +271,20 @@ void TSC_Callback()
      return;
    }
 
-   //EDIT! wait for RUN <t1> <t2> <t3> <t4> (milliseconds)
+   // EDIT! wait for RUN <t1> <t2> <t3> <t4> (milliseconds)
    if (!cmd.startsWith("RUN ")) return;
 
    char buf[64];
    cmd.toCharArray(buf, sizeof(buf));
 
    unsigned int ms[4] = {0, 0, 0, 0};
-   char *tok = strtok(buf, " ");          // skip "RUN"
+   char *tok = strtok(buf, " ");// skip RUN
    for (uint8_t i = 0; i < 4; i++) {
      tok = strtok(NULL, " ");
      if (tok == NULL) break;
-     ms[i] = (unsigned int)atol(tok);   //EDIT milliseconds straight through
+     ms[i] = (unsigned int)atol(tok);// EDIT milliseconds straight through
    }
 
    runPumps(ms);
-   Serial.println(F("DONE"));            //EDIT: pumps done, wait for GO or CAL
+   Serial.println(F("DONE"));// EDIT: pumps done, wait for GO or CAL
  }
