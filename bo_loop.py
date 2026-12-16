@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
 # Bayesian-optimisation loop for the colour-mixing autonomous lab.
 #
 # Adapted from BO.ipynb (Miguel A. Caro, Aalto University) and the original
-# Python-Arduino loop (the initial workflow loop version tested with hardware before vibe coding the app).
+# Python-Arduino loop (the initial workflow loop version tested with hardware before creating the app using Kimi K3.1 Pro and DeepSeek V4.1 Flash).
 # AIforCHEM is MIT-licensed; see THIRD_PARTY_NOTICES.md.
 # This module provides both the app's Bayesian model and a standalone terminal workflow.
 #
@@ -415,9 +414,7 @@ def load_history(path=None, verbose=True):
     return loaded, skipped
 
 
-# ---------------------------------------------------------------------------
 # Hardware and CSV I/O for this file's standalone terminal workflow
-# ---------------------------------------------------------------------------
 
 def creating_ard_connection(port=None):
     if serial is None:
