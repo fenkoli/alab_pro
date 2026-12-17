@@ -1,4 +1,4 @@
-# Session workflow for the terminal and Streamlit app colour-lab
+# Session workflow for the Streamlit app colour lab
 
 
 # pro_alab_pyduino.py is used for hardware control
@@ -42,7 +42,6 @@ class LabSession:
         self.history_skipped = 0
 
         # The model keeps its configuration and measurement history in globals.
-        bo_loop.PLOT = False
         bo_loop.DATA_CSV = self.data_csv
         bo_loop.TARGET_JSON = self.target_json
         if simulate:
@@ -166,7 +165,6 @@ class LabSession:
             bo_loop.SCORE_PRIOR_STD,
             bo_loop.MEASUREMENT_NOISE,
             bo_loop.CORRELATION_LENGTH_CELLS,
-            plot=False,
         )
         invalid = bo_loop.invalid_mask()
         valid = ~invalid

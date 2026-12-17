@@ -8,20 +8,20 @@ Requires Python 3.10 or newer.
 
 Upload the Arduino sketch (alab_pro_ard_scetch/alab_pro_ard_scetch.ino) to the board and start the app (see the app and dependency instructions below), then follow the workflow:
 
-0. **Connect Arduino** — connect the Arduino to the right port in the sidebar.
-1. **Flush pumps** — put the pump lines in the flush container and click **Flush pumps**.
-2. **Calibrate sensor** — place the white calibration reference in the sensor and click **Calibrate sensor**.
-3. **Measure target** — place the reference sample in the cuvette and click **Measure target**. The target is saved to `data/target.json`.
-4. **Pump sample** — place an empty cuvette under the pump outlet, then click **Pump suggested recipe** or enter manual pump times.
-5. **Measure sample** — place the cuvette in the colour sensor and click **Measure pending sample**. The result is added to `data/results.csv`.
-6. **Get the next suggestion** — the model updates and shows the next recommended recipe under **Next experiment**.
-7. **Repeat** — go back to step 4: pump the suggested recipe, measure the sample, and let the model suggest the next measurement.
+1. **Connect Arduino** - connect the Arduino to the right port in the sidebar.
+2. **Flush pumps** - put the pump lines in the flush container and click **Flush pumps**.
+3. **Calibrate sensor** - place the white calibration reference in the sensor and click **Calibrate sensor**.
+4. **Measure target** - place the reference sample in the cuvette and click **Measure target**. The target is saved to `data/target.json`.
+5. **Pump sample** - place an empty cuvette under the pump outlet, then click **Pump suggested recipe** or enter manual pump times.
+6. **Measure sample** - place the cuvette in the colour sensor and click **Measure pending sample**. The result is added to `data/results.csv`.
+7. **Get the next suggestion** - the model updates and shows the next recommended recipe under **Next experiment**.
+8. **Repeat** - go back to step 5: pump the suggested recipe, measure the sample, and let the model suggest the next measurement.
 
 The target is measured once at the start of a run. The repeating loop is:
 
 **pump sample → measure sample → model suggests next recipe → pump sample …**
 
-If you start a new run with a different reference sample, repeat step 3.
+If you start a new run with a different reference sample, repeat step 4.
 
 In simulation mode, the same buttons work, but the readings are generated instead of coming from the Arduino.
 
@@ -91,20 +91,6 @@ With uv:
 uv run streamlit run app.py
 ```
 
-### Terminal — hardware
-
-Runs the same experiment workflow in the terminal.
-
-```bash
-python run_experiment.py
-```
-
-With uv:
-
-```bash
-uv run python run_experiment.py
-```
-
 ### Simulation — no hardware
 
 Uses the bundled simulation data and generated colour readings instead of the Arduino.
@@ -129,27 +115,14 @@ ALAB_DATA_DIR="$PWD/data/simulation" uv run streamlit run app.py
 
 Tick **Simulate hardware** in the sidebar after the app opens. The simulation data already includes a target and a few measurements.
 
-Terminal:
-
-```bash
-python run_experiment.py --simulate
-```
-
-With uv:
-
-```bash
-uv run python run_experiment.py --simulate
-```
-
 Use `ALAB_DATA_DIR` if you want to keep simulation output separate from real measurements.
 
 ## Files
 
 - `app.py` — Streamlit user interface, including the triangle plots and RGB colour swatches.
-- `lab_session.py` — shared experiment workflow used by the app and terminal.
+- `lab_session.py` — shared experiment workflow used by the app.
 - `bo_loop.py` — Gaussian-process model, Bayesian optimisation, simulation, and saved-data handling.
 - `pro_alab_pyduino.py` — simple Arduino v2 hardware functions; no ML or terminal prompts.
-- `run_experiment.py` — terminal-controlled experiment using the shared session.
 - `alab_pro_ard_scetch/alab_pro_ard_scetch.ino` — Arduino firmware required by the hardware functions.
 - `requirements.txt` — Python dependencies for pip users.
 - `pyproject.toml` and `uv.lock` — project metadata and locked dependencies for uv users.
